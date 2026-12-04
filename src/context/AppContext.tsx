@@ -21,9 +21,15 @@ import {
 import {
   completeWorkoutSession,
   createWorkoutSession,
+  getCoachDailyCount,
+  getLastSetByExercise,
   getRecentSessions,
+  getSessionPlanFromDb,
+  incrementCoachDailyCount as incrementCoachDailyCountInDb,
   saveCompletedSet,
+  saveSessionPlan,
 } from '../services/workoutLogger';
+import { useNetworkOnline } from '../services/networkStatus';
 import {
   createRevenueCatPurchaser,
   getCachedEntitlement,
@@ -103,6 +109,8 @@ export interface AppContextValue {
   recommendation: WorkoutRecommendation | null;
   entitlement: EntitlementState;
   coachDailyCount: number;
+  isOnline: boolean;
+  pendingSyncCount: number;
   startWorkoutSession: (
     mode: 'recommended' | 'user_custom',
     exercises: Exercise[],
@@ -117,12 +125,20 @@ export interface AppContextValue {
   logCompletedSet: (input: LogSetInput) => Promise<WorkoutSet>;
   finishWorkoutSession: (sessionId: string) => Promise<void>;
   getSessionPlan: (sessionId: string) => ActiveSessionPlan | null;
+  swapSessionExercise: (
+    sessionId: string,
+    oldExerciseId: string,
+    newExerciseId: string
+  ) => Promise<void>;
+  getLastSet: (
+    exerciseId: string
+  ) => Promise<{ weight: number; reps: number; completedAt: number } | null>;
   upgradeToOnlinePro: () => Promise<EntitlementState>;
-  syncWorkoutsToCloud: (isOnline: boolean) => Promise<{
+  syncWorkoutsToCloud: (isOnlineOverride?: boolean) => Promise<{
     syncedCount: number;
     skippedReason?: 'offline' | 'not_pro' | 'nothing_to_sync';
   }>;
-  incrementCoachDailyCount: () => void;
+  incrementCoachDailyCount: () => Promise<void>;
   refreshData: () => Promise<void>;
 }
 
@@ -242,6 +258,8 @@ async function upsertCalorieSnapshot(
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const dbRef = useRef<SQLiteExecutor | null>(null);
   const sessionPlansRef = useRef<Map<string, ActiveSessionPlan>>(new Map());
+  const autoSyncInFlightRef = useRef(false);
+  const isOnline = useNetworkOnline();
 
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -253,6 +271,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     onlineProUnlocked: false,
   });
   const [coachDailyCount, setCoachDailyCount] = useState(0);
+  const [planVersion, setPlanVersion] = useState(0);
 
   const loadSnapshotFromDb = useCallback(
     async (db: SQLiteExecutor): Promise<CalorieSnapshot | null> => {
@@ -277,13 +296,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadedSessions,
         existingManual,
         loadedEntitlement,
+        loadedCoachCount,
       ] = await Promise.all([
         loadOrCreateProfile(db),
         loadExercises(db),
         getRecentSessions(db, 20),
         loadSnapshotFromDb(db),
         getCachedEntitlement(db),
+        getCoachDailyCount(db, getTodayDateString()),
       ]);
+
+      const exerciseById = new Map(loadedExercises.map((ex) => [ex.id, ex]));
+      const persistedPlans = await Promise.all(
+        loadedSessions.map(async (session) => ({
+          session,
+          plan: await getSessionPlanFromDb(db, session.id),
+        }))
+      );
+      for (const { session, plan } of persistedPlans) {
+        if (!plan) {
+          continue;
+        }
+        const resolvedExercises = plan.exerciseIds
+          .map((id) => exerciseById.get(id))
+          .filter((ex): ex is Exercise => ex !== undefined);
+        sessionPlansRef.current.set(session.id, {
+          session,
+          exercises: resolvedExercises,
+          restAdjustmentSec: plan.restAdjustmentSec,
+        });
+      }
 
       const platform: 'android' | 'ios' | 'web' =
         Platform.OS === 'android'
@@ -315,6 +357,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setRecentSessions(loadedSessions);
       setCalories(mergedCalories);
       setEntitlement(loadedEntitlement);
+      setCoachDailyCount(loadedCoachCount);
+      setPlanVersion((prev) => prev + 1);
     },
     [loadSnapshotFromDb]
   );
@@ -393,6 +437,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         calorieContext,
       });
 
+      await saveSessionPlan(
+        db,
+        session.id,
+        selectedExercises.map((ex) => ex.id),
+        restAdjustmentSec
+      );
+
       sessionPlansRef.current.set(session.id, {
         session,
         exercises: selectedExercises,
@@ -400,6 +451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
       setRecentSessions((prev) => [session, ...prev]);
+      setPlanVersion((prev) => prev + 1);
       return session;
     },
     []
@@ -474,7 +526,74 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const getSessionPlan = useCallback(
     (sessionId: string): ActiveSessionPlan | null => {
+      void planVersion;
       return sessionPlansRef.current.get(sessionId) ?? null;
+    },
+    [planVersion]
+  );
+
+  const swapSessionExercise = useCallback(
+    async (
+      sessionId: string,
+      oldExerciseId: string,
+      newExerciseId: string
+    ): Promise<void> => {
+      const db = dbRef.current;
+      if (!db) {
+        throw new Error('Database is not initialized yet.');
+      }
+
+      const newExercise = exercises.find((ex) => ex.id === newExerciseId);
+      if (!newExercise) {
+        return;
+      }
+
+      let currentPlan = sessionPlansRef.current.get(sessionId) ?? null;
+      if (!currentPlan) {
+        const persisted = await getSessionPlanFromDb(db, sessionId);
+        const session = recentSessions.find((s) => s.id === sessionId);
+        if (!persisted || !session) {
+          return;
+        }
+        const exerciseById = new Map(exercises.map((ex) => [ex.id, ex]));
+        currentPlan = {
+          session,
+          exercises: persisted.exerciseIds
+            .map((id) => exerciseById.get(id))
+            .filter((ex): ex is Exercise => ex !== undefined),
+          restAdjustmentSec: persisted.restAdjustmentSec,
+        };
+      }
+
+      const updatedExercises = currentPlan.exercises.map((ex) =>
+        ex.id === oldExerciseId ? newExercise : ex
+      );
+
+      await saveSessionPlan(
+        db,
+        sessionId,
+        updatedExercises.map((ex) => ex.id),
+        currentPlan.restAdjustmentSec
+      );
+
+      sessionPlansRef.current.set(sessionId, {
+        ...currentPlan,
+        exercises: updatedExercises,
+      });
+      setPlanVersion((prev) => prev + 1);
+    },
+    [exercises, recentSessions]
+  );
+
+  const getLastSet = useCallback(
+    async (
+      exerciseId: string
+    ): Promise<{ weight: number; reps: number; completedAt: number } | null> => {
+      const db = dbRef.current;
+      if (!db) {
+        return null;
+      }
+      return getLastSetByExercise(db, exerciseId);
     },
     []
   );
@@ -495,15 +614,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return next;
   }, []);
 
+  const pendingSyncCount = useMemo(
+    () =>
+      recentSessions.filter((session) => session.syncStatus === 'pending_sync')
+        .length,
+    [recentSessions]
+  );
+
   const syncWorkoutsToCloud = useCallback(
-    async (isOnline: boolean) => {
+    async (isOnlineOverride?: boolean) => {
       const db = dbRef.current;
       if (!db) {
         throw new Error('Database is not initialized yet.');
       }
+      const online = isOnlineOverride ?? isOnline;
       const result = await syncPendingSessions({
         db,
-        isOnline,
+        isOnline: online,
         hasPro: entitlement.onlineProUnlocked,
         uploadSessions: async () => {
           // Supabase upload hook: when EXPO_PUBLIC_SUPABASE_URL/ANON_KEY are configured,
@@ -516,11 +643,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return result;
     },
-    [entitlement.onlineProUnlocked]
+    [entitlement.onlineProUnlocked, isOnline]
   );
 
-  const incrementCoachDailyCount = useCallback(() => {
-    setCoachDailyCount((prev) => prev + 1);
+  useEffect(() => {
+    if (
+      !isReady ||
+      !isOnline ||
+      !entitlement.onlineProUnlocked ||
+      pendingSyncCount === 0 ||
+      autoSyncInFlightRef.current
+    ) {
+      return;
+    }
+
+    autoSyncInFlightRef.current = true;
+    void syncWorkoutsToCloud(isOnline).finally(() => {
+      autoSyncInFlightRef.current = false;
+    });
+  }, [
+    isReady,
+    isOnline,
+    entitlement.onlineProUnlocked,
+    pendingSyncCount,
+    syncWorkoutsToCloud,
+  ]);
+
+  const incrementCoachDailyCount = useCallback(async () => {
+    const db = dbRef.current;
+    if (!db) {
+      setCoachDailyCount((prev) => prev + 1);
+      return;
+    }
+    const nextCount = await incrementCoachDailyCountInDb(
+      db,
+      getTodayDateString()
+    );
+    setCoachDailyCount(nextCount);
   }, []);
 
   const value = useMemo<AppContextValue>(
@@ -534,11 +693,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recommendation,
       entitlement,
       coachDailyCount,
+      isOnline,
+      pendingSyncCount,
       startWorkoutSession,
       saveManualCalories,
       logCompletedSet,
       finishWorkoutSession,
       getSessionPlan,
+      swapSessionExercise,
+      getLastSet,
       upgradeToOnlinePro,
       syncWorkoutsToCloud,
       incrementCoachDailyCount,
@@ -554,11 +717,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recommendation,
       entitlement,
       coachDailyCount,
+      isOnline,
+      pendingSyncCount,
       startWorkoutSession,
       saveManualCalories,
       logCompletedSet,
       finishWorkoutSession,
       getSessionPlan,
+      swapSessionExercise,
+      getLastSet,
       upgradeToOnlinePro,
       syncWorkoutsToCloud,
       incrementCoachDailyCount,

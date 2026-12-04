@@ -56,4 +56,16 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     purchase_token TEXT,
     verified_at INTEGER
   );`,
+
+  `CREATE TABLE IF NOT EXISTS coach_usage (
+    date TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0
+  );`,
+
+  `CREATE TABLE IF NOT EXISTS session_plans (
+    session_id TEXT PRIMARY KEY,
+    exercise_ids_json TEXT NOT NULL,
+    rest_adjustment_sec INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );`,
 ];

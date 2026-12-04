@@ -142,3 +142,132 @@ export async function getRecentSessions(
     syncStatus: row.sync_status,
   }));
 }
+
+interface CoachUsageRow {
+  count: number;
+}
+
+interface SessionPlanRow {
+  exercise_ids_json: string;
+  rest_adjustment_sec: number;
+}
+
+interface LastSetRow {
+  weight: number;
+  reps: number;
+  completed_at: number;
+}
+
+function parseStringArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Reads the persisted AI coach message count for a given YYYY-MM-DD date.
+ */
+export async function getCoachDailyCount(
+  db: SQLiteExecutor,
+  dateStr: string
+): Promise<number> {
+  const row = await db.getFirstAsync<CoachUsageRow>(
+    `SELECT count
+     FROM coach_usage
+     WHERE date = ?
+     LIMIT 1`,
+    [dateStr]
+  );
+  return row?.count ?? 0;
+}
+
+/**
+ * Atomically increments and returns the AI coach message count for a given YYYY-MM-DD date.
+ */
+export async function incrementCoachDailyCount(
+  db: SQLiteExecutor,
+  dateStr: string
+): Promise<number> {
+  await db.runAsync(
+    `INSERT INTO coach_usage (date, count)
+     VALUES (?, 1)
+     ON CONFLICT(date) DO UPDATE SET count = count + 1`,
+    [dateStr]
+  );
+  return getCoachDailyCount(db, dateStr);
+}
+
+/**
+ * Persists an active session's ordered exercise IDs and rest adjustment in SQLite.
+ */
+export async function saveSessionPlan(
+  db: SQLiteExecutor,
+  sessionId: string,
+  exerciseIds: string[],
+  restAdjustmentSec: number,
+  nowMs: number = Date.now()
+): Promise<void> {
+  await db.runAsync(
+    `INSERT OR REPLACE INTO session_plans (
+      session_id, exercise_ids_json, rest_adjustment_sec, updated_at
+    ) VALUES (?, ?, ?, ?)`,
+    [sessionId, JSON.stringify(exerciseIds), restAdjustmentSec, nowMs]
+  );
+}
+
+/**
+ * Loads a persisted session plan by session ID, or null if none exists.
+ */
+export async function getSessionPlanFromDb(
+  db: SQLiteExecutor,
+  sessionId: string
+): Promise<{ exerciseIds: string[]; restAdjustmentSec: number } | null> {
+  const row = await db.getFirstAsync<SessionPlanRow>(
+    `SELECT exercise_ids_json, rest_adjustment_sec
+     FROM session_plans
+     WHERE session_id = ?
+     LIMIT 1`,
+    [sessionId]
+  );
+
+  if (!row) {
+    return null;
+  }
+
+  return {
+    exerciseIds: parseStringArray(row.exercise_ids_json),
+    restAdjustmentSec: row.rest_adjustment_sec,
+  };
+}
+
+/**
+ * Returns the most recently completed set for a given exercise, or null if none logged.
+ */
+export async function getLastSetByExercise(
+  db: SQLiteExecutor,
+  exerciseId: string
+): Promise<{ weight: number; reps: number; completedAt: number } | null> {
+  const row = await db.getFirstAsync<LastSetRow>(
+    `SELECT weight, reps, completed_at
+     FROM workout_sets
+     WHERE exercise_id = ?
+     ORDER BY completed_at DESC
+     LIMIT 1`,
+    [exerciseId]
+  );
+
+  if (!row) {
+    return null;
+  }
+
+  return {
+    weight: row.weight,
+    reps: row.reps,
+    completedAt: row.completed_at,
+  };
+}

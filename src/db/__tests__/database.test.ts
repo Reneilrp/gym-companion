@@ -43,13 +43,15 @@ describe('initDatabase and seedExercises', () => {
       'workout_sessions',
       'workout_sets',
       'entitlements',
+      'coach_usage',
+      'session_plans',
     ];
 
     const joinedSql = db.execCalls.join('\n');
     for (const table of expectedTables) {
       expect(joinedSql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);
     }
-    expect(db.execCalls).toHaveLength(6);
+    expect(db.execCalls).toHaveLength(8);
   });
 
   it('seeds at least 30 exercises covering all 6 muscle groups', () => {
