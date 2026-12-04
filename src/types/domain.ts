@@ -62,6 +62,7 @@ export interface EntitlementState {
 export interface SQLiteExecutor {
   execAsync(sql: string): Promise<void>;
   getFirstAsync<T>(sql: string, params?: unknown[]): Promise<T | null>;
+  getAllAsync?<T>(sql: string, params?: unknown[]): Promise<T[]>;
   runAsync(
     sql: string,
     params?: unknown[]
