@@ -1,10 +1,12 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
 
-import { useColorScheme } from '@/components/useColorScheme';
+import { AppProvider } from '../src/context/AppContext';
+import { colors } from '../src/theme/tokens';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -12,19 +14,29 @@ export {
 } from 'expo-router';
 
 export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
-  anchor: '(tabs)',
+  anchor: 'index',
 };
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+
+const GYM_DARK_THEME = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.bgBase,
+    card: colors.bgBase,
+    text: colors.textPrimary,
+    border: colors.border,
+    primary: colors.accent,
+  },
+};
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
 
-  // Expo Router uses Error Boundaries to catch errors in the navigation tree.
   useEffect(() => {
     if (error) throw error;
   }, [error]);
@@ -43,14 +55,34 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
-  const colorScheme = useColorScheme();
-
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
-      </Stack>
-    </ThemeProvider>
+    <AppProvider>
+      <ThemeProvider value={GYM_DARK_THEME}>
+        <StatusBar style="light" />
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: colors.bgBase },
+            headerTintColor: colors.textPrimary,
+            headerTitleStyle: { fontWeight: '700' },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: colors.bgBase },
+          }}
+        >
+          <Stack.Screen
+            name="index"
+            options={{ title: 'Gym Companion' }}
+          />
+          <Stack.Screen
+            name="builder"
+            options={{ title: 'Custom Workout Builder' }}
+          />
+          <Stack.Screen
+            name="workout/[id]"
+            options={{ title: 'Live Workout' }}
+          />
+          {/* Task 6 will add `coach` and `settings` routes here */}
+        </Stack>
+      </ThemeProvider>
+    </AppProvider>
   );
 }
