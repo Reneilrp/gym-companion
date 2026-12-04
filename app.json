@@ -33,7 +33,10 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      "expo-sqlite",
+      "react-native-health-connect",
+      "react-native-health"
     ],
     "experiments": {
       "typedRoutes": true
