@@ -43,15 +43,11 @@ export default function AiCoachScreen() {
     recommendation,
     calories,
     recentSessions,
+    isOnline,
   } = useAppContext();
 
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [isOnline] = useState(() =>
-    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
-      ? navigator.onLine
-      : true
-  );
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',

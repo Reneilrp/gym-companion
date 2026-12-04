@@ -3,10 +3,11 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import 'react-native-reanimated';
 
-import { AppProvider } from '../src/context/AppContext';
-import { colors } from '../src/theme/tokens';
+import { AppProvider, useAppContext } from '../src/context/AppContext';
+import { colors, radii, spacing, typography } from '../src/theme/tokens';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -54,6 +55,30 @@ export default function RootLayout() {
   return <RootLayoutNav />;
 }
 
+function HeaderStatusPill() {
+  const { isOnline, entitlement, pendingSyncCount } = useAppContext();
+
+  let statusLabel = 'Online • Local';
+  if (!isOnline) {
+    statusLabel = 'Offline • Local';
+  } else if (entitlement.onlineProUnlocked && pendingSyncCount > 0) {
+    statusLabel = `Online Pro • ${pendingSyncCount} Pending`;
+  } else if (entitlement.onlineProUnlocked) {
+    statusLabel = 'Online Pro • Synced';
+  }
+
+  return (
+    <View
+      style={styles.statusPill}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`Connection and sync status: ${statusLabel}`}
+    >
+      <Text style={styles.statusPillText}>{statusLabel}</Text>
+    </View>
+  );
+}
+
 function RootLayoutNav() {
   return (
     <AppProvider>
@@ -66,6 +91,7 @@ function RootLayoutNav() {
             headerTitleStyle: { fontWeight: '700' },
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.bgBase },
+            headerRight: () => <HeaderStatusPill />,
           }}
         >
           <Stack.Screen
@@ -93,3 +119,19 @@ function RootLayoutNav() {
     </AppProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  statusPill: {
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  statusPillText: {
+    color: colors.textPrimary,
+    ...typography.caption,
+    fontWeight: '600',
+  },
+});

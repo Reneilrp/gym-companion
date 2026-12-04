@@ -22,6 +22,7 @@ export default function SettingsScreen() {
     entitlement,
     recentSessions,
     calories,
+    isOnline,
     upgradeToOnlinePro,
     syncWorkoutsToCloud,
     refreshData,
@@ -35,11 +36,6 @@ export default function SettingsScreen() {
   const pendingCount = recentSessions.filter(
     (s) => s.syncStatus === 'pending_sync'
   ).length;
-
-  const isOnline =
-    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
-      ? navigator.onLine
-      : true;
 
   const handleUpgrade = async () => {
     if (isUpgrading) {

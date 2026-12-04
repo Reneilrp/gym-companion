@@ -44,6 +44,7 @@ export default function HomeDashboardScreen() {
   const {
     isReady,
     error,
+    profile,
     calories,
     recommendation,
     recentSessions,
@@ -96,6 +97,36 @@ export default function HomeDashboardScreen() {
     }
   };
 
+  const handleQuickCaloriePreset = async (
+    preset: 'deficit' | 'maintenance' | 'surplus'
+  ) => {
+    if (isSavingCalories) {
+      return;
+    }
+    setIsSavingCalories(true);
+    try {
+      const currentBurn =
+        (calories?.activeCalories ?? 0) + (calories?.restingCalories ?? 0);
+      const active =
+        currentBurn > 0 ? (calories?.activeCalories ?? 0) : 400;
+      const resting =
+        currentBurn > 0
+          ? (calories?.restingCalories ?? 0)
+          : Math.max(1200, profile.dailyCalorieTarget - 400);
+      const baseBurn = active + resting;
+
+      const intakeByPreset = {
+        deficit: Math.max(0, baseBurn - 650),
+        maintenance: baseBurn,
+        surplus: baseBurn + 350,
+      } as const;
+
+      await saveManualCalories(active, resting, intakeByPreset[preset]);
+    } finally {
+      setIsSavingCalories(false);
+    }
+  };
+
   const handleStartRecommended = async () => {
     if (!recommendation || isStarting) {
       return;
@@ -128,6 +159,19 @@ export default function HomeDashboardScreen() {
 
   const totalBurned =
     (calories?.activeCalories ?? 0) + (calories?.restingCalories ?? 0);
+  const intakeCalories = calories?.intakeCalories;
+  const intakeBurnRatio =
+    intakeCalories !== undefined && totalBurned > 0
+      ? Math.min(1, Math.max(0, intakeCalories / totalBurned))
+      : 0;
+  const activePreset =
+    intakeCalories === undefined
+      ? null
+      : recommendation?.intensityMode === 'moderate_deficit'
+        ? 'deficit'
+        : recommendation?.intensityMode === 'surplus_overload'
+          ? 'surplus'
+          : 'maintenance';
 
   return (
     <ScrollView
@@ -202,6 +246,66 @@ export default function HomeDashboardScreen() {
         <Text style={styles.calorieSubtext}>
           Total Daily Burn: {totalBurned} kcal
         </Text>
+
+        {/* Intake vs. Burn Progress Bar */}
+        <View style={styles.progressSection}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressLabel}>Intake vs. Burn</Text>
+            <Text style={styles.progressValue}>
+              {intakeCalories !== undefined ? intakeCalories : '—'} / {totalBurned} kcal
+            </Text>
+          </View>
+          <View
+            style={styles.progressTrack}
+            accessible
+            accessibilityLabel={`Intake vs Burn: ${intakeCalories ?? 0} of ${totalBurned} kilocalories`}
+          >
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${Math.round(intakeBurnRatio * 100)}%` },
+              ]}
+            />
+          </View>
+        </View>
+
+        {/* 1-Tap Calorie Quick-Chips */}
+        <View style={styles.quickChipsRow}>
+          {(
+            [
+              { key: 'deficit', label: 'Deficit' },
+              { key: 'maintenance', label: 'Maintenance' },
+              { key: 'surplus', label: 'Surplus' },
+            ] as const
+          ).map((chip) => {
+            const isActive = activePreset === chip.key;
+            return (
+              <Pressable
+                key={chip.key}
+                style={({ pressed }) => [
+                  styles.quickChip,
+                  isActive && styles.quickChipActive,
+                  pressed && styles.buttonPressed,
+                  isSavingCalories && styles.buttonDisabled,
+                ]}
+                onPress={() => void handleQuickCaloriePreset(chip.key)}
+                disabled={isSavingCalories}
+                accessibilityRole="button"
+                accessibilityLabel={`Set ${chip.label} calorie target`}
+                accessibilityState={{ selected: isActive }}
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    isActive && styles.quickChipTextActive,
+                  ]}
+                >
+                  {chip.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
         <Pressable
           style={({ pressed }) => [
@@ -495,6 +599,65 @@ const styles = StyleSheet.create({
   calorieSubtext: {
     color: colors.textSecondary,
     ...typography.caption,
+  },
+  progressSection: {
+    gap: spacing.xs,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  progressLabel: {
+    color: colors.textSecondary,
+    ...typography.caption,
+    fontWeight: '600',
+  },
+  progressValue: {
+    color: colors.textPrimary,
+    ...typography.caption,
+    fontWeight: '600',
+  },
+  progressTrack: {
+    height: 8,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: colors.accent,
+    borderRadius: radii.pill,
+  },
+  quickChipsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  quickChip: {
+    flex: 1,
+    minHeight: touchTarget.minHeight,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  quickChipActive: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
+  },
+  quickChipText: {
+    color: colors.textPrimary,
+    ...typography.caption,
+    fontWeight: '600',
+  },
+  quickChipTextActive: {
+    color: colors.accentText,
+    fontWeight: '700',
   },
   badgeRow: {
     flexDirection: 'row',
