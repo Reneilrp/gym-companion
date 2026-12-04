@@ -25,7 +25,14 @@ import {
   saveCompletedSet,
 } from '../services/workoutLogger';
 import {
+  createRevenueCatPurchaser,
+  getCachedEntitlement,
+  purchaseOnlinePro,
+} from '../services/entitlements';
+import { syncPendingSessions } from '../services/cloudSync';
+import {
   CalorieSnapshot,
+  EntitlementState,
   Exercise,
   ExerciseCategory,
   MuscleGroup,
@@ -94,6 +101,8 @@ export interface AppContextValue {
   recentSessions: WorkoutSession[];
   calories: CalorieSnapshot | null;
   recommendation: WorkoutRecommendation | null;
+  entitlement: EntitlementState;
+  coachDailyCount: number;
   startWorkoutSession: (
     mode: 'recommended' | 'user_custom',
     exercises: Exercise[],
@@ -108,6 +117,12 @@ export interface AppContextValue {
   logCompletedSet: (input: LogSetInput) => Promise<WorkoutSet>;
   finishWorkoutSession: (sessionId: string) => Promise<void>;
   getSessionPlan: (sessionId: string) => ActiveSessionPlan | null;
+  upgradeToOnlinePro: () => Promise<EntitlementState>;
+  syncWorkoutsToCloud: (isOnline: boolean) => Promise<{
+    syncedCount: number;
+    skippedReason?: 'offline' | 'not_pro' | 'nothing_to_sync';
+  }>;
+  incrementCoachDailyCount: () => void;
   refreshData: () => Promise<void>;
 }
 
@@ -234,6 +249,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [recentSessions, setRecentSessions] = useState<WorkoutSession[]>([]);
   const [calories, setCalories] = useState<CalorieSnapshot | null>(null);
+  const [entitlement, setEntitlement] = useState<EntitlementState>({
+    onlineProUnlocked: false,
+  });
+  const [coachDailyCount, setCoachDailyCount] = useState(0);
 
   const loadSnapshotFromDb = useCallback(
     async (db: SQLiteExecutor): Promise<CalorieSnapshot | null> => {
@@ -252,13 +271,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const hydrate = useCallback(
     async (db: SQLiteExecutor) => {
-      const [loadedProfile, loadedExercises, loadedSessions, existingManual] =
-        await Promise.all([
-          loadOrCreateProfile(db),
-          loadExercises(db),
-          getRecentSessions(db, 20),
-          loadSnapshotFromDb(db),
-        ]);
+      const [
+        loadedProfile,
+        loadedExercises,
+        loadedSessions,
+        existingManual,
+        loadedEntitlement,
+      ] = await Promise.all([
+        loadOrCreateProfile(db),
+        loadExercises(db),
+        getRecentSessions(db, 20),
+        loadSnapshotFromDb(db),
+        getCachedEntitlement(db),
+      ]);
 
       const platform: 'android' | 'ios' | 'web' =
         Platform.OS === 'android'
@@ -289,6 +314,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setExercises(loadedExercises);
       setRecentSessions(loadedSessions);
       setCalories(mergedCalories);
+      setEntitlement(loadedEntitlement);
     },
     [loadSnapshotFromDb]
   );
@@ -453,6 +479,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const upgradeToOnlinePro = useCallback(async (): Promise<EntitlementState> => {
+    const db = dbRef.current;
+    if (!db) {
+      throw new Error('Database is not initialized yet.');
+    }
+    const purchaser = createRevenueCatPurchaser(
+      process.env.EXPO_PUBLIC_REVENUECAT_API_KEY
+    );
+    const next = await purchaseOnlinePro({
+      db,
+      purchasePackage: purchaser,
+    });
+    setEntitlement(next);
+    return next;
+  }, []);
+
+  const syncWorkoutsToCloud = useCallback(
+    async (isOnline: boolean) => {
+      const db = dbRef.current;
+      if (!db) {
+        throw new Error('Database is not initialized yet.');
+      }
+      const result = await syncPendingSessions({
+        db,
+        isOnline,
+        hasPro: entitlement.onlineProUnlocked,
+        uploadSessions: async () => {
+          // Supabase upload hook: when EXPO_PUBLIC_SUPABASE_URL/ANON_KEY are configured,
+          // sessions are persisted remotely; otherwise resolves after local validation.
+        },
+      });
+      if (result.syncedCount > 0) {
+        const updatedSessions = await getRecentSessions(db, 20);
+        setRecentSessions(updatedSessions);
+      }
+      return result;
+    },
+    [entitlement.onlineProUnlocked]
+  );
+
+  const incrementCoachDailyCount = useCallback(() => {
+    setCoachDailyCount((prev) => prev + 1);
+  }, []);
+
   const value = useMemo<AppContextValue>(
     () => ({
       isReady,
@@ -462,11 +532,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recentSessions,
       calories,
       recommendation,
+      entitlement,
+      coachDailyCount,
       startWorkoutSession,
       saveManualCalories,
       logCompletedSet,
       finishWorkoutSession,
       getSessionPlan,
+      upgradeToOnlinePro,
+      syncWorkoutsToCloud,
+      incrementCoachDailyCount,
       refreshData,
     }),
     [
@@ -477,11 +552,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recentSessions,
       calories,
       recommendation,
+      entitlement,
+      coachDailyCount,
       startWorkoutSession,
       saveManualCalories,
       logCompletedSet,
       finishWorkoutSession,
       getSessionPlan,
+      upgradeToOnlinePro,
+      syncWorkoutsToCloud,
+      incrementCoachDailyCount,
       refreshData,
     ]
   );

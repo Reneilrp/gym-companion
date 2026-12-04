@@ -80,7 +80,14 @@ function RootLayoutNav() {
             name="workout/[id]"
             options={{ title: 'Live Workout' }}
           />
-          {/* Task 6 will add `coach` and `settings` routes here */}
+          <Stack.Screen
+            name="coach"
+            options={{ title: 'AI Fitness Coach' }}
+          />
+          <Stack.Screen
+            name="settings"
+            options={{ title: 'Settings & Pro' }}
+          />
         </Stack>
       </ThemeProvider>
     </AppProvider>
