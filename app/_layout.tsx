@@ -96,7 +96,7 @@ function RootLayoutNav() {
         >
           <Stack.Screen
             name="index"
-            options={{ title: 'Gym Companion' }}
+            options={{ title: 'IronPulse' }}
           />
           <Stack.Screen
             name="builder"
