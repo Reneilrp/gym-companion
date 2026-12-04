@@ -8,6 +8,7 @@ import { Exercise, SQLiteExecutor, WorkoutSet } from '../../types/domain';
 import {
   calculateRemainingSeconds,
   getRecommendedRestSeconds,
+  triggerHaptic,
 } from '../useRestTimer';
 import {
   completeWorkoutSession,
@@ -86,6 +87,13 @@ describe('getRecommendedRestSeconds', () => {
     expect(
       getRecommendedRestSeconds({ ...isolationExercise, defaultRestSec: 10 }, 0)
     ).toBe(15);
+  });
+});
+
+describe('triggerHaptic', () => {
+  it('resolves safely in Node/Jest without throwing', async () => {
+    await expect(triggerHaptic('set_complete')).resolves.toBeUndefined();
+    await expect(triggerHaptic('rest_done')).resolves.toBeUndefined();
   });
 });
 

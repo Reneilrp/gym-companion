@@ -5,6 +5,7 @@ import { Exercise } from '../types/domain';
 export interface RestTimerState {
   remainingSec: number;
   isRunning: boolean;
+  progress: number;
   startRest: (seconds: number) => void;
   adjustRest: (deltaSec: number) => void;
   skipRest: () => void;
@@ -33,6 +34,21 @@ export function getRecommendedRestSeconds(
   restAdjustmentSec = 0
 ): number {
   return Math.max(15, exercise.defaultRestSec + restAdjustmentSec);
+}
+
+export async function triggerHaptic(
+  kind: 'set_complete' | 'rest_done'
+): Promise<void> {
+  try {
+    const Haptics = await import('expo-haptics');
+    if (kind === 'rest_done') {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } else {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+  } catch {
+    // Unavailable haptic runtime (e.g. Node/Jest or simulator) should not disrupt a workout.
+  }
 }
 
 async function cancelRestNotification(
@@ -88,6 +104,7 @@ async function scheduleRestNotification(
 export function useRestTimer(): RestTimerState {
   const [targetEndMs, setTargetEndMs] = useState<number | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
+  const [totalDurationSec, setTotalDurationSec] = useState<number>(0);
 
   const targetEndMsRef = useRef<number | null>(null);
   const notificationIdRef = useRef<string | null>(null);
@@ -104,7 +121,9 @@ export function useRestTimer(): RestTimerState {
     if (next === 0) {
       targetEndMsRef.current = null;
       setTargetEndMs(null);
+      setTotalDurationSec(0);
       notificationIdRef.current = null;
+      void triggerHaptic('rest_done');
     }
   }, []);
 
@@ -112,6 +131,7 @@ export function useRestTimer(): RestTimerState {
     targetEndMsRef.current = null;
     setTargetEndMs(null);
     setRemainingSec(0);
+    setTotalDurationSec(0);
     void cancelRestNotification(notificationIdRef);
   }, []);
 
@@ -124,9 +144,11 @@ export function useRestTimer(): RestTimerState {
 
       const now = Date.now();
       const endMs = now + seconds * 1000;
+      const initialRemaining = calculateRemainingSeconds(endMs, now);
       targetEndMsRef.current = endMs;
       setTargetEndMs(endMs);
-      setRemainingSec(calculateRemainingSeconds(endMs, now));
+      setTotalDurationSec(initialRemaining);
+      setRemainingSec(initialRemaining);
       void scheduleRestNotification(notificationIdRef, endMs);
     },
     [skipRest]
@@ -150,6 +172,7 @@ export function useRestTimer(): RestTimerState {
 
       targetEndMsRef.current = nextEndMs;
       setTargetEndMs(nextEndMs);
+      setTotalDurationSec((prev) => Math.max(prev, nextRemaining));
       setRemainingSec(nextRemaining);
       void scheduleRestNotification(notificationIdRef, nextEndMs);
     },
@@ -180,9 +203,15 @@ export function useRestTimer(): RestTimerState {
     };
   }, [syncRemaining]);
 
+  const progress =
+    totalDurationSec > 0
+      ? Math.min(1, Math.max(0, remainingSec / totalDurationSec))
+      : 0;
+
   return {
     remainingSec,
     isRunning: targetEndMs !== null && remainingSec > 0,
+    progress,
     startRest,
     adjustRest,
     skipRest,
