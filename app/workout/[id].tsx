@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppContext } from '../../src/context/AppContext';
 import {
   calculateBarbellPlates,
@@ -36,6 +37,7 @@ function formatCountdown(seconds: number): string {
 export default function LiveWorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const {
     exercises: allExercises,
     recommendation,
@@ -570,7 +572,12 @@ export default function LiveWorkoutScreen() {
       </ScrollView>
 
       {/* Thumb-Zone Sticky Bottom Rest Bar */}
-      <View style={styles.restBar}>
+      <View
+        style={[
+          styles.restBar,
+          { paddingBottom: Math.max(0, insets.bottom) },
+        ]}
+      >
         <View style={styles.restProgressTrack}>
           <View
             style={[

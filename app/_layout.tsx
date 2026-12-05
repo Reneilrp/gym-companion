@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { HeaderStatusPill } from '../src/components/HeaderStatusPill';
 import { AppProvider } from '../src/context/AppContext';
@@ -57,28 +58,30 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   return (
-    <AppProvider>
-      <ThemeProvider value={GYM_DARK_THEME}>
-        <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.bgBase },
-            headerTintColor: colors.textPrimary,
-            headerTitleStyle: { fontWeight: '700' },
-            headerShadowVisible: false,
-            contentStyle: { backgroundColor: colors.bgBase },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="workout/[id]"
-            options={{
-              title: 'Live Workout',
-              headerRight: () => <HeaderStatusPill />,
+    <SafeAreaProvider>
+      <AppProvider>
+        <ThemeProvider value={GYM_DARK_THEME}>
+          <StatusBar style="light" />
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: colors.bgBase },
+              headerTintColor: colors.textPrimary,
+              headerTitleStyle: { fontWeight: '700' },
+              headerShadowVisible: false,
+              contentStyle: { backgroundColor: colors.bgBase },
             }}
-          />
-        </Stack>
-      </ThemeProvider>
-    </AppProvider>
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="workout/[id]"
+              options={{
+                title: 'Live Workout',
+                headerRight: () => <HeaderStatusPill />,
+              }}
+            />
+          </Stack>
+        </ThemeProvider>
+      </AppProvider>
+    </SafeAreaProvider>
   );
 }
