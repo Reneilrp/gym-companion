@@ -9,19 +9,19 @@ import {
   View,
 } from 'react-native';
 import { Href, useRouter } from 'expo-router';
-import { useAppContext } from '../src/context/AppContext';
+import { useAppContext } from '../../src/context/AppContext';
 import {
   AI_COACH_DAILY_CAP,
   buildCoachContextSummary,
   sendCoachMessage,
-} from '../src/services/aiCoach';
+} from '../../src/services/aiCoach';
 import {
   colors,
   radii,
   spacing,
   touchTarget,
   typography,
-} from '../src/theme/tokens';
+} from '../../src/theme/tokens';
 
 interface ChatMessage {
   id: string;

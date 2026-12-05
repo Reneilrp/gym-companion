@@ -8,14 +8,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useAppContext } from '../src/context/AppContext';
+import { useAppContext } from '../../src/context/AppContext';
 import {
   colors,
   radii,
   spacing,
   touchTarget,
   typography,
-} from '../src/theme/tokens';
+} from '../../src/theme/tokens';
 
 export default function SettingsScreen() {
   const {

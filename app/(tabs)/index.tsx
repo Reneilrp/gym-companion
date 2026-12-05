@@ -10,12 +10,12 @@ import {
   View,
 } from 'react-native';
 import { Href, useRouter } from 'expo-router';
-import { useAppContext } from '../src/context/AppContext';
+import { useAppContext } from '../../src/context/AppContext';
 import {
   IntensityMode,
   RecommendedSplitTag,
-} from '../src/engine/recommendationEngine';
-import { colors, radii, spacing, touchTarget, typography } from '../src/theme/tokens';
+} from '../../src/engine/recommendationEngine';
+import { colors, radii, spacing, touchTarget, typography } from '../../src/theme/tokens';
 
 const SPLIT_LABELS: Record<RecommendedSplitTag, string> = {
   push: 'PUSH',
@@ -184,32 +184,6 @@ export default function HomeDashboardScreen() {
         </View>
       ) : null}
 
-      {/* Quick Navigation Row */}
-      <View style={styles.quickNavRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.quickNavButton,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={() => router.push('/coach' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel="Open AI Coach"
-        >
-          <Text style={styles.quickNavText}>AI Coach</Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.quickNavButton,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={() => router.push('/settings' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel="Open Settings"
-        >
-          <Text style={styles.quickNavText}>Settings</Text>
-        </Pressable>
-      </View>
-
       {/* Calorie Snapshot Card */}
       <View style={styles.card}>
         <View style={styles.cardHeaderRow}>
@@ -217,10 +191,23 @@ export default function HomeDashboardScreen() {
             <Text style={styles.sectionLabel}>TODAY'S ENERGY</Text>
             <Text style={styles.cardTitle}>Calorie Snapshot</Text>
           </View>
-          <View style={styles.sourceBadge}>
-            <Text style={styles.sourceBadgeText}>
-              {calories ? SOURCE_LABELS[calories.source] : 'Manual'}
-            </Text>
+          <View style={styles.headerActionsRow}>
+            <View style={styles.sourceBadge}>
+              <Text style={styles.sourceBadgeText}>
+                {calories ? SOURCE_LABELS[calories.source] : 'Manual'}
+              </Text>
+            </View>
+            <Pressable
+              style={({ pressed }) => [
+                styles.editPillButton,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={handleOpenCalorieEditor}
+              accessibilityRole="button"
+              accessibilityLabel="Log or Edit Calories"
+            >
+              <Text style={styles.editPillButtonText}>Edit</Text>
+            </Pressable>
           </View>
         </View>
 
@@ -302,22 +289,10 @@ export default function HomeDashboardScreen() {
                 >
                   {chip.label}
                 </Text>
-              </Pressable>
+          </Pressable>
             );
           })}
         </View>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.secondaryButton,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={handleOpenCalorieEditor}
-          accessibilityRole="button"
-          accessibilityLabel="Log or Edit Calories"
-        >
-          <Text style={styles.secondaryButtonText}>Log / Edit Calories</Text>
-        </Pressable>
       </View>
 
       {/* Today's Recommended Workout Card */}
@@ -363,21 +338,37 @@ export default function HomeDashboardScreen() {
               ))}
             </View>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.buttonPressed,
-                isStarting && styles.buttonDisabled,
-              ]}
-              onPress={handleStartRecommended}
-              disabled={isStarting}
-              accessibilityRole="button"
-              accessibilityLabel="Start Recommended Workout"
-            >
-              <Text style={styles.primaryButtonText}>
-                {isStarting ? 'Starting...' : 'Start Recommended'}
-              </Text>
-            </Pressable>
+            <View style={styles.workoutActionsGroup}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.buttonPressed,
+                  isStarting && styles.buttonDisabled,
+                ]}
+                onPress={handleStartRecommended}
+                disabled={isStarting}
+                accessibilityRole="button"
+                accessibilityLabel="Start Recommended Workout"
+              >
+                <Text style={styles.primaryButtonText}>
+                  {isStarting ? 'Starting...' : 'Start Recommended'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.secondaryButton,
+                  pressed && styles.buttonPressed,
+                ]}
+                onPress={() => router.push('/(tabs)/builder' as Href)}
+                accessibilityRole="button"
+                accessibilityLabel="Build or Command My Own Workout"
+              >
+                <Text style={styles.secondaryButtonText}>
+                  Build / Command My Own
+                </Text>
+              </Pressable>
+            </View>
           </>
         ) : (
           <Text style={styles.reasonText}>
@@ -385,22 +376,6 @@ export default function HomeDashboardScreen() {
           </Text>
         )}
       </View>
-
-      {/* User-in-Command Override CTA */}
-      <Pressable
-        style={({ pressed }) => [
-          styles.commandButton,
-          pressed && styles.buttonPressed,
-        ]}
-        onPress={() => router.push('/builder')}
-        accessibilityRole="button"
-        accessibilityLabel="Build or Command My Own Workout"
-      >
-        <Text style={styles.commandButtonText}>Build / Command My Own</Text>
-        <Text style={styles.commandButtonSubtext}>
-          Override split, pick muscles & exercises freely
-        </Text>
-      </Pressable>
 
       {/* Recent Activity Footer */}
       <View style={styles.footerInfo}>
@@ -575,6 +550,31 @@ const styles = StyleSheet.create({
   sourceBadgeText: {
     color: colors.textSecondary,
     ...typography.caption,
+  },
+  headerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  editPillButton: {
+    minHeight: 36,
+    minWidth: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.accent,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editPillButtonText: {
+    color: colors.accent,
+    ...typography.caption,
+    fontWeight: '700',
+  },
+  workoutActionsGroup: {
+    gap: spacing.sm,
+    marginTop: spacing.xs,
   },
   calorieGrid: {
     flexDirection: 'row',

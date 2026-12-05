@@ -7,10 +7,10 @@ import {
   View,
 } from 'react-native';
 import { Href, useRouter } from 'expo-router';
-import { useAppContext } from '../src/context/AppContext';
-import { evaluateCustomOverride } from '../src/engine/recommendationEngine';
-import { colors, radii, spacing, touchTarget, typography } from '../src/theme/tokens';
-import { MuscleGroup } from '../src/types/domain';
+import { useAppContext } from '../../src/context/AppContext';
+import { evaluateCustomOverride } from '../../src/engine/recommendationEngine';
+import { colors, radii, spacing, touchTarget, typography } from '../../src/theme/tokens';
+import { MuscleGroup } from '../../src/types/domain';
 
 const ALL_MUSCLES: MuscleGroup[] = [
   'chest',
